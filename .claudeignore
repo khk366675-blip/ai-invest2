@@ -1,0 +1,38 @@
+# Python 런타임 산출물
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pdb
+
+# 가상환경
+.venv/
+
+# 환경변수 / 시크릿
+.env
+
+# --- 프로젝트 특성 제외 ---
+
+# TTL 캐시 (MD5 해시명 JSON 수백 개 — 코드 이해에 불필요)
+data/.cache/
+
+# SQLite DB 바이너리
+data/stock_database.db
+fundamentals_cache.db
+prices_cache.db
+
+# OpenDartReader 기업코드 pickle (바이너리)
+docs_cache/*.pkl
+
+# KRX 상장 종목 전체 CSV (수천 행, 코드 이해에 불필요)
+market_listing_cache.csv
+
+# 스크리닝 결과 CSV (임시 출력물)
+오늘의후보_*.csv
+
+# Factsheet PDF/이미지 폴더 (바이너리 에셋)
+01_Factsheets/
+factsheets/
+
+# 임시 작업 디렉터리
+tmp/

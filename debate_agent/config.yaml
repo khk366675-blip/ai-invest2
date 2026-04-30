@@ -1,0 +1,55 @@
+# ─────────────────────────────────────────────────────────
+# AI Agent 토론 기반 종목 편입 결정 시스템 — 설정
+# 모든 동작 파라미터는 이 파일 한 곳에서 관리합니다.
+# ─────────────────────────────────────────────────────────
+
+# ── 모델 별칭 ────────────────────────────────────────────
+models:
+  cheap:   "claude-haiku-4-5"   # 일반 토론 에이전트 (저렴)
+  premium: "claude-opus-4-7"    # 최종 Judge (정확도 우선)
+
+# ── 모델별 단가 (USD / 1M 토큰) ──────────────────────────
+model_pricing:
+  "claude-haiku-4-5":
+    input_per_1m:       1.00
+    output_per_1m:      5.00
+    cache_write_per_1m: 1.25   # 캐시 쓰기: 입력가의 1.25×
+    cache_read_per_1m:  0.10   # 캐시 읽기: 입력가의 0.10×
+  "claude-opus-4-7":
+    input_per_1m:       5.00
+    output_per_1m:     25.00
+    cache_write_per_1m: 6.25
+    cache_read_per_1m:  0.50
+
+# ── 에이전트 정의 ─────────────────────────────────────────
+# model 필드는 위 models 섹션의 키(cheap/premium)를 사용합니다.
+# system_prompt_path 는 이 config.yaml 기준 상대 경로입니다.
+agents:
+  - name: "AgentA"
+    role: "Growth Maximizer (강세론자)"
+    model: cheap
+    system_prompt_path: "prompts/agent_a.md"
+
+  - name: "AgentB"
+    role: "Risk Manager (회의론자)"
+    model: cheap
+    system_prompt_path: "prompts/agent_b.md"
+
+  - name: "Judge"
+    role: "최종 편입 결정 및 비중 산정"
+    model: premium
+    system_prompt_path: "prompts/judge.md"
+
+# ── 출력 경로 ─────────────────────────────────────────────
+output:
+  decisions_dir:   "C:/Users/khdkf/OneDrive/문서/Finance_AI_Vault/03_Portfolio/decisions"
+  transcripts_dir: "C:/Users/khdkf/OneDrive/문서/Finance_AI_Vault/03_Portfolio/transcripts"
+  md_dir:          "C:/Users/khdkf/OneDrive/문서/Finance_AI_Vault/03_Portfolio/notes"
+
+# ── 토론 파라미터 ──────────────────────────────────────────
+debate:
+  rounds: 2                    # 총 토론 라운드 수 (비용 직결)
+  max_tokens_per_turn: 1200    # Round 1 발언 토큰 상한
+  max_tokens_round2: 600       # Round 2 발언 토큰 상한 (압축 포맷)
+  max_tokens_judge: 4000       # Judge 응답 토큰 상한 (adaptive thinking + 마크다운 + JSON)
+  early_exit_on_consensus: true  # 라운드 내 만장일치 시 조기 종료
