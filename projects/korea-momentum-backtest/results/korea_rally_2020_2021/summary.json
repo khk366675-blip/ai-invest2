@@ -1,0 +1,14 @@
+{
+  "strategy_return": 1.7478010744829993,
+  "kospi_return": 1.9418956743002544,
+  "excess_return": -0.1940945998172552,
+  "cagr": 0.1987082349095215,
+  "annualized_volatility": 0.2906016666667593,
+  "sharpe": 0.7858036202522984,
+  "max_drawdown": -0.5220808118570499,
+  "calmar": 0.3806081939742491,
+  "number_of_trades": 384,
+  "turnover": 52.89064755114478,
+  "total_trade_cost": 9546826.5517,
+  "excluded_tickers": []
+}

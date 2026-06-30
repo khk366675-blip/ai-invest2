@@ -69,7 +69,7 @@ def get_disclosures(corp_code: str) -> list[dict]:
                     warnings.filterwarnings('ignore', category=XMLParsedAsHTMLWarning)
 
                     html_content = dart.document(rcept_no)
-                    soup = BeautifulSoup(html_content, 'lxml-xml')
+                    soup = BeautifulSoup(html_content, 'lxml')
 
                     # DART XML의 <SUMMARY>는 목차 — 구조적으로 제거해 오탐 감소
                     summary_el = soup.find('SUMMARY')

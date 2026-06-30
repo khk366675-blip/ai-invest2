@@ -167,8 +167,38 @@ class DataLoader:
         # 3. 시도: 로컬 캐시
         if cache_file.exists():
             logger.info("모든 온라인 로드 실패. 로컬 캐시 사용.")
-            self._market_df = pd.read_csv(cache_file, dtype={"code": str})
-            return self._market_df
+            try:
+                cache_df = pd.read_csv(cache_file, dtype={"Code": str, "code": str})
+                rename_dict = {}
+                for col in ["Code", "code"]:
+                    if col in cache_df.columns: rename_dict[col] = "code"
+                for col in ["Name", "name"]:
+                    if col in cache_df.columns: rename_dict[col] = "name"
+                for col in ["Market", "market"]:
+                    if col in cache_df.columns: rename_dict[col] = "market"
+                for col in ["Marcap", "mktcap", "market_cap"]:
+                    if col in cache_df.columns: rename_dict[col] = "mktcap"
+                for col in ["Amount", "amount", "trading_value_today"]:
+                    if col in cache_df.columns: rename_dict[col] = "amount"
+                
+                cache_df = cache_df.rename(columns=rename_dict)
+                cache_df["code"] = cache_df["code"].astype(str).str.zfill(6)
+                
+                mktcap_val = cache_df.get("mktcap") if "mktcap" in cache_df.columns else cache_df.get("market_cap", 0)
+                cache_df["mktcap_억"] = pd.to_numeric(mktcap_val, errors="coerce").fillna(0) / 1e8
+                
+                amt_val = cache_df.get("amount") if "amount" in cache_df.columns else cache_df.get("trading_value_today", 0)
+                cache_df["amt_억"] = pd.to_numeric(amt_val, errors="coerce").fillna(0) / 1e8
+                
+                req_cols = ["code", "name", "mktcap_억", "market", "amt_억"]
+                for col in req_cols:
+                    if col not in cache_df.columns:
+                        cache_df[col] = np.nan
+                
+                self._market_df = cache_df[req_cols]
+                return self._market_df
+            except Exception as cache_exc:
+                logger.error(f"로컬 캐시 로드 에러: {cache_exc}")
 
         raise RuntimeError("종목 목록을 가져올 수 없습니다. 네트워크 환경을 확인하세요.")
 

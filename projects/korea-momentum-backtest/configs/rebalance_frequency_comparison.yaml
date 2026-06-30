@@ -1,0 +1,11 @@
+data_start: "2020-04-01"
+start_date: "2020-10-05"
+end_date: "latest"
+strategy: "Variant A"
+rebalance_frequency: "monthly"
+threshold:
+  rank_improvement: 2
+  weight_diff_pct: 0.05
+  exposure_diff_pct: 0.10
+output_dir: "results"
+

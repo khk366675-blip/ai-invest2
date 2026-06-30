@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 import { Plus, Trash2, AlertTriangle, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react'
 import { Portfolio, PortfolioStock } from '@/lib/types'
@@ -113,35 +114,35 @@ export default function PortfolioManager() {
 
   if (!mounted) return (
     <div className="animate-pulse space-y-4">
-      <div className="h-10 bg-slate-800 rounded-xl w-48" />
-      <div className="h-64 bg-slate-800 rounded-2xl" />
+      <div className="h-10 bg-slate-200 rounded-xl w-48" />
+      <div className="h-64 bg-slate-200 rounded-2xl" />
     </div>
   )
 
   return (
     <div className="space-y-6">
       {/* Total value + portfolio return */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs">
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div className="flex-1">
-            <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">총 포트폴리오 금액</p>
+            <p className="text-xs text-slate-400 uppercase tracking-wider mb-2 font-medium">총 포트폴리오 금액</p>
             <div className="flex items-center gap-3">
-              <span className="text-slate-400 text-sm">₩</span>
+              <span className="text-slate-400 text-sm font-semibold">₩</span>
               <input
                 type="number"
                 value={portfolio.totalValue}
                 onChange={e => save({ ...portfolio, totalValue: Number(e.target.value) })}
-                className="bg-transparent text-2xl font-bold text-white focus:outline-none w-full"
+                className="bg-transparent text-2xl font-bold text-slate-900 focus:outline-none w-full"
               />
             </div>
           </div>
           {portfolioReturn !== null && (
             <div className="text-right">
-              <p className="text-xs text-slate-500 mb-1">포트폴리오 수익률</p>
-              <p className={`text-2xl font-bold ${portfolioReturn >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              <p className="text-xs text-slate-400 mb-1 font-medium">포트폴리오 수익률</p>
+              <p className={`text-2xl font-bold ${portfolioReturn >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {portfolioReturn >= 0 ? '+' : ''}{portfolioReturn.toFixed(2)}%
               </p>
-              <p className={`text-xs mt-0.5 ${portfolioReturn >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+              <p className={`text-xs mt-0.5 ${portfolioReturn >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                 {portfolioReturn >= 0 ? '+' : ''}₩{formatKRW(portfolio.totalValue * portfolioReturn / 100)}
               </p>
             </div>
@@ -151,19 +152,19 @@ export default function PortfolioManager() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Allocation chart */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <p className="text-sm font-medium text-white mb-4">비중 배분</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs">
+          <p className="text-sm font-semibold text-slate-800 mb-4">비중 배분</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={pieData} cx="50%" cy="50%" innerRadius={55} outerRadius={88}
                   paddingAngle={2} dataKey="value">
                   {pieData.map((_, i) => (
-                    <Cell key={i} fill={i === pieData.length - 1 && cashWeight > 0 ? '#1e293b' : COLORS[i % COLORS.length]} />
+                    <Cell key={i} fill={i === pieData.length - 1 && cashWeight > 0 ? '#E2E8F0' : COLORS[i % COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
+                  contentStyle={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: 12, boxShadow: '0 1px 3px 0 rgba(0,0,0,0.05)' }}
                   formatter={(v: number) => [`${v.toFixed(1)}%`, '']}
                 />
               </PieChart>
@@ -171,9 +172,9 @@ export default function PortfolioManager() {
           </div>
           <div className="flex flex-wrap gap-2 mt-2">
             {pieData.map((d, i) => (
-              <div key={i} className="flex items-center gap-1.5 text-xs text-slate-400">
+              <div key={i} className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                  style={{ background: i === pieData.length - 1 && cashWeight > 0 ? '#1e293b' : COLORS[i % COLORS.length] }} />
+                  style={{ background: i === pieData.length - 1 && cashWeight > 0 ? '#E2E8F0' : COLORS[i % COLORS.length] }} />
                 {d.name} {d.value.toFixed(1)}%
               </div>
             ))}
@@ -181,35 +182,35 @@ export default function PortfolioManager() {
         </div>
 
         {/* Add stock form */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4">
-          <p className="text-sm font-medium text-white">종목 추가</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col gap-4 shadow-xs">
+          <p className="text-sm font-semibold text-slate-800">종목 추가</p>
           <input
             value={newName} onChange={e => setNewName(e.target.value)}
             placeholder="종목명 (예: 삼성전자)"
-            className="bg-slate-800 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none"
+            className="bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
           />
           <input
             value={newTicker} onChange={e => setNewTicker(e.target.value)}
             placeholder="종목코드 (예: 005930)"
-            className="bg-slate-800 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none"
+            className="bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
           />
           <input
             value={newEntryPrice} onChange={e => setNewEntryPrice(e.target.value)}
             placeholder="편입 현재가 (원, 선택)"
             type="number"
-            className="bg-slate-800 border border-slate-700 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none"
+            className="bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
           />
           <div>
-            <div className="flex justify-between text-xs text-slate-400 mb-2">
+            <div className="flex justify-between text-xs text-slate-500 mb-2 font-medium">
               <span>비중</span>
-              <span className="font-medium text-white">{newWeight}%</span>
+              <span className="font-semibold text-slate-800">{newWeight}%</span>
             </div>
             <input type="range" min={0.5} max={20} step={0.5} value={newWeight}
               onChange={e => setNewWeight(Number(e.target.value))}
               className="w-full accent-blue-500" />
           </div>
           <button onClick={addStock} disabled={!newName.trim()}
-            className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 rounded-xl py-2.5 text-sm font-medium text-white transition-colors">
+            className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 rounded-xl py-2.5 text-sm font-semibold text-white transition-all shadow-md shadow-blue-600/10">
             <Plus size={15} /> 추가
           </button>
         </div>
@@ -217,115 +218,96 @@ export default function PortfolioManager() {
 
       {/* Stock list */}
       {portfolio.stocks.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3 border-b border-slate-800">
-            <p className="text-sm font-medium text-white">보유 종목 ({portfolio.stocks.length})</p>
+        <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-xs">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-sm font-semibold text-slate-800">보유 종목 현황</span>
             <div className="flex items-center gap-3">
               {overAllocated && (
-                <span className="flex items-center gap-1.5 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg">
-                  <AlertTriangle size={11} /> 총 {totalWeight.toFixed(1)}% — 초과
-                </span>
+                <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 border border-rose-100 px-2 py-0.5 rounded-lg font-medium animate-pulse">
+                  <AlertTriangle size={12} /> 비중 합이 100%를 초과했습니다 ({totalWeight}%)
+                </div>
               )}
-              <button
-                onClick={() => fetchPrices(portfolio.stocks)}
-                disabled={pricesLoading}
-                className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors disabled:opacity-40"
-              >
-                <RefreshCw size={12} className={pricesLoading ? 'animate-spin' : ''} />
-                현재가 갱신
+              <button onClick={() => fetchPrices(portfolio.stocks)} disabled={pricesLoading}
+                className="text-xs text-blue-600 hover:text-blue-500 flex items-center gap-1 font-semibold disabled:opacity-50 transition-colors">
+                <RefreshCw size={12} className={pricesLoading ? 'animate-spin' : ''} /> 시세 갱신
               </button>
             </div>
           </div>
 
-          <div className="divide-y divide-slate-800">
-            {portfolio.stocks.map((stock, i) => {
-              const targetValue  = portfolio.totalValue * (stock.weight / 100)
-              const currentPrice = stock.ticker ? prices[stock.ticker] : undefined
-              const hasReturn    = stock.entryPrice && currentPrice
-              const returnPct    = hasReturn
-                ? (currentPrice - stock.entryPrice!) / stock.entryPrice! * 100
-                : null
-              const pnlKRW       = hasReturn && returnPct !== null
-                ? targetValue * returnPct / 100
-                : null
-              const days         = stock.entryDate ? daysHeld(stock.entryDate) : null
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="text-xs text-slate-400 bg-slate-50/50 border-b border-slate-100 font-medium">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">종목명</th>
+                  <th className="px-5 py-3 font-semibold">종목코드</th>
+                  <th className="px-5 py-3 font-semibold text-right">목표 비중</th>
+                  <th className="px-5 py-3 font-semibold text-right">매수 단가</th>
+                  <th className="px-5 py-3 font-semibold text-right">현재가</th>
+                  <th className="px-5 py-3 font-semibold text-right">평가 손익</th>
+                  <th className="px-5 py-3 font-semibold">편입일</th>
+                  <th className="px-5 py-3 text-center font-semibold">작업</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {portfolio.stocks.map(s => {
+                  const currentPrice = s.ticker ? prices[s.ticker] : undefined
+                  const hasReturn    = s.entryPrice && currentPrice
+                  const gainPct      = hasReturn ? (currentPrice! - s.entryPrice!) / s.entryPrice! * 100 : null
+                  const days         = s.entryDate ? daysHeld(s.entryDate) : null
 
-              return (
-                <div key={stock.id} className="px-5 py-4">
-                  {/* Row 1: name + value/weight */}
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                        style={{ background: COLORS[i % COLORS.length] }} />
-                      <span className="font-medium text-white text-sm">{stock.name}</span>
-                      {stock.ticker && <span className="text-xs text-slate-500">{stock.ticker}</span>}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-slate-400">₩{formatKRW(targetValue)}</span>
-                      <span className="text-sm font-semibold text-white w-10 text-right">{stock.weight}%</span>
-                      <button onClick={() => removeStock(stock.id)}
-                        className="text-slate-600 hover:text-red-400 transition-colors p-1">
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Row 2: return info */}
-                  {stock.entryPrice && (
-                    <div className="flex items-center gap-3 mb-2 flex-wrap">
-                      <span className="text-xs text-slate-500">
-                        편입가 {formatPrice(stock.entryPrice)}
-                      </span>
-                      {currentPrice ? (
-                        <>
-                          <span className="text-xs text-slate-600">→</span>
-                          <span className="text-xs text-slate-300">
-                            현재 {formatPrice(currentPrice)}
+                  return (
+                    <tr key={s.id} className="hover:bg-slate-50/40 transition-colors">
+                      <td className="px-5 py-3.5 font-medium text-slate-900">
+                        <Link href={`/stocks/${s.ticker}`} className="hover:text-blue-600 transition-colors">
+                          {s.name}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-400 font-mono">
+                        <Link href={`/stocks/${s.ticker}`} className="hover:text-blue-600 transition-colors">
+                          {s.ticker || '-'}
+                        </Link>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-medium">
+                        <div className="flex items-center justify-end gap-2">
+                          <input type="number" value={s.weight} step={0.5} min={0.5} max={100}
+                            onChange={e => updateWeight(s.id, Number(e.target.value))}
+                            className="w-12 bg-transparent text-right font-semibold text-slate-800 focus:outline-none focus:border-b focus:border-blue-500" />
+                          <span className="text-slate-400 text-xs">%</span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right text-slate-500 font-mono">
+                        {s.entryPrice ? formatPrice(s.entryPrice) : '-'}
+                      </td>
+                      <td className="px-5 py-3.5 text-right text-slate-800 font-mono font-medium">
+                        {currentPrice ? formatPrice(currentPrice) : '-'}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono font-semibold">
+                        {gainPct !== null ? (
+                          <span className={gainPct >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+                            {gainPct >= 0 ? '+' : ''}{gainPct.toFixed(1)}%
                           </span>
-                          {returnPct !== null && (
-                            <span className={`flex items-center gap-0.5 text-xs font-semibold px-2 py-0.5 rounded-md ${
-                              returnPct >= 0
-                                ? 'text-emerald-400 bg-emerald-500/10'
-                                : 'text-red-400 bg-red-500/10'
-                            }`}>
-                              {returnPct >= 0
-                                ? <TrendingUp size={10} />
-                                : <TrendingDown size={10} />}
-                              {returnPct >= 0 ? '+' : ''}{returnPct.toFixed(2)}%
-                            </span>
-                          )}
-                          {pnlKRW !== null && (
-                            <span className={`text-xs ${pnlKRW >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                              ({pnlKRW >= 0 ? '+' : ''}₩{formatKRW(pnlKRW)})
-                            </span>
-                          )}
-                          {days !== null && (
-                            <span className="text-xs text-slate-600">
-                              {days === 0 ? '오늘 편입' : `${days}일 보유`}
-                            </span>
-                          )}
-                        </>
-                      ) : pricesLoading ? (
-                        <span className="text-xs text-slate-600">조회 중...</span>
-                      ) : (
-                        <span className="text-xs text-slate-600">현재가 없음</span>
-                      )}
-                    </div>
-                  )}
-
-                  <input type="range" min={0.5} max={20} step={0.5} value={stock.weight}
-                    onChange={e => updateWeight(stock.id, Number(e.target.value))}
-                    className="w-full accent-blue-500" />
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="px-5 py-3 bg-slate-800/50 border-t border-slate-800 flex justify-between text-sm">
-            <span className="text-slate-400">투자 배분</span>
-            <span className={`font-semibold ${overAllocated ? 'text-amber-400' : 'text-emerald-400'}`}>
-              {totalWeight.toFixed(1)}% / 100%
-            </span>
+                        ) : '-'}
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-400 text-xs font-mono">
+                        {s.entryDate ? (
+                          <div title={s.entryDate}>
+                            {s.entryDate.slice(2)}
+                            {days !== null && <span className="text-[10px] bg-slate-100 text-slate-500 px-1 rounded-sm ml-1">{days}일차</span>}
+                          </div>
+                        ) : '-'}
+                      </td>
+                      <td className="px-5 py-3.5 text-center">
+                        <button onClick={() => removeStock(s.id)}
+                          className="text-rose-600 hover:text-rose-500 hover:bg-rose-50 p-1.5 rounded-lg transition-colors"
+                          title="삭제">
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

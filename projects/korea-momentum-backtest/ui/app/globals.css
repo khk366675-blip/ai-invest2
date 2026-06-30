@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: #070b12;
+  color: #e5e7eb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: rgba(20, 184, 166, 0.35);
+}
+
+.panel {
+  @apply rounded-lg border border-borderSoft bg-panel shadow-glow;
+}
+
+.panel-soft {
+  @apply rounded-lg border border-borderSoft bg-panelSoft;
+}

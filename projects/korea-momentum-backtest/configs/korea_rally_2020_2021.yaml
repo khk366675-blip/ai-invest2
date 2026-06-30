@@ -1,0 +1,7 @@
+data_start: "2020-04-01"
+start_date: "2020-10-05"
+end_date: "latest"
+strategy: "Variant A"
+rebalance_frequency: "monthly"
+output_dir: "results/korea_rally_2020_2021"
+

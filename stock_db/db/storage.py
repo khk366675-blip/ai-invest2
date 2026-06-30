@@ -66,14 +66,22 @@ def save_all(data: dict) -> None:
             logger.warning(f"DB save error [prices] for {code}: {e}")
             
         # 3. financials — get_dart_financials의 processed quarterly 데이터를 저장
+        # FACTSHEET-QUALITY-001: period_type / period_warning 같은 메타 필드도 저장
+        # (단, period_warning이 빈 문자열인 경우는 저장 생략하여 노이즈 최소화)
         try:
             dart_fin = data.get("financials", {})
             fin_records = []
+            _META_KEYS_ALWAYS_SAVE = {"period_type", "data_quality", "calc_method"}
             for q in dart_fin.get("quarterly", []):
                 year = q.get("year")
                 q_label = q.get("quarter")  # "1Q" / "2Q" / "3Q" / "4Q"
                 for metric, val in q.items():
-                    if metric in ("year", "quarter") or val is None:
+                    if metric in ("year", "quarter"):
+                        continue
+                    if val is None:
+                        continue
+                    # 빈 문자열 메타 필드(period_warning="")는 저장 생략
+                    if isinstance(val, str) and val == "" and metric not in _META_KEYS_ALWAYS_SAVE:
                         continue
                     fin_records.append((code, year, q_label, metric, str(val), None, None))
             if fin_records:

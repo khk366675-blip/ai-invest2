@@ -1,0 +1,8 @@
+pandas
+numpy
+matplotlib
+pyyaml
+pykrx
+finance-datareader
+pytest
+

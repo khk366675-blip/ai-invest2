@@ -8,7 +8,17 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-def build_one(stock_name: str) -> dict | None:
+def build_one(stock_name: str, basic_only: bool = True) -> dict | None:
+    """
+    종목 데이터 수집 및 분석.
+    
+    Args:
+        stock_name: 종목명
+        basic_only: True이면 무료/로컬 데이터만 수집 (AI 호출 없음, 기본값)
+        
+    Returns:
+        수집된 데이터 dict 또는 None
+    """
     try:
         info = stock_info.get_stock_code(stock_name)
         code = info['code']
@@ -24,8 +34,20 @@ def build_one(stock_name: str) -> dict | None:
             "valuation": {},
             "disclosures": [],
             "news": [],
-            "ai_summary": []
+            "ai_summary": [],
+            "source_status": {},
+            "warnings": []
         }
+
+        # DART corp_code 매핑 상태 기록
+        if corp_code:
+            results["source_status"]["dart_corp_code"] = "ok"
+        else:
+            results["source_status"]["dart_corp_code"] = "missing"
+            results["source_status"]["dart_financials"] = "missing"
+            results["source_status"]["dart_disclosures"] = "missing"
+            results["warnings"].append(f"DART corp_code 매핑 실패 (종목명: {stock_name})")
+            results["warnings"].append("DART corp_code 부재로 재무제표 및 공시 수집 스킵")
 
         with ThreadPoolExecutor(max_workers=config.COLLECTOR_WORKERS) as executor:
             futures = {
@@ -47,48 +69,55 @@ def build_one(stock_name: str) -> dict | None:
                 except Exception as e:
                     logger.warning(f"Error fetching {key} for {stock_name}: {e}")
                     
+        # 가격 소스 단일화: 표시·밸류에이션 모두 KRX 현재가(market_data)를 우선 사용한다.
+        # (PER/PBR/시가총액과 동일 출처라 정합. market_data 부재 시에만 fdr 종가로 폴백)
+        m_data = results.get("market_data") or {}
         curr_price = 0
-        price_df = results["price"]
-        if isinstance(price_df, pd.DataFrame) and not price_df.empty:
-            for _col in ['close', '종가', 'Close']:
-                if _col in price_df.columns:
-                    curr_price = float(price_df[_col].iloc[-1])
-                    break
-                
+        if m_data.get('현재가'):
+            curr_price = float(m_data['현재가'])
+            results["price_source"] = "KRX"
+        else:
+            price_df = results["price"]
+            if isinstance(price_df, pd.DataFrame) and not price_df.empty:
+                for _col in ['close', '종가', 'Close']:
+                    if _col in price_df.columns:
+                        curr_price = float(price_df[_col].iloc[-1])
+                        results["price_source"] = "fdr_close"
+                        break
+
         results["valuation"] = valuation.calc_valuation(
             curr_price,
-            results.get("market_data", {}), # ✅ 새로 만든 완벽한 데이터 전달!
+            results.get("market_data", {}),
             results.get("financials", {}),
             info.get("shares", 0)
         )
-        # 주가 현황 데이터 보강 (market_data에서 가져옴)
-        m_data = results.get("market_data") or {} 
-        
+
+        # 주가 현황 데이터 보강 (market_data에서 가져옴 — 위 curr_price와 동일 출처)
         results["price_status"] = {
             "현재가": f"{int(m_data.get('현재가', 0)):,}원" if m_data.get('현재가') else "---",
             "52주 고가": f"{int(m_data.get('52주_고가', 0)):,}원" if m_data.get('52주_고가') else "---",
             "52주 저가": f"{int(m_data.get('52주_저가', 0)):,}원" if m_data.get('52주_저가') else "---"
         }
-        texts = []
-        # [수정] 내용이 있는 공시와 뉴스를 AI 요약에 포함
-        # 가장 최신 사업보고서/분기보고서의 '사업의 내용'을 찾아 AI에게 전달
-        for d in results["disclosures"]:
-            content = d.get('content')
-            if content:
-                # content가 이미 "II. 사업의 내용..."으로 시작하므로, report_nm을 추가해서 AI에게 맥락을 제공
-                texts.append(f"'{d.get('report_nm')}'의 [사업의 내용] 전문: {content}")
-                break # 가장 중요한 사업보고서 내용 하나만으로도 충분하므로 루프 중단
+        
+        # basic_only가 아닐 때만 LLM 요약 수행
+        if not basic_only:
+            texts = []
+            for d in results["disclosures"]:
+                content = d.get('content')
+                if content:
+                    texts.append(f"'{d.get('report_nm')}'의 [사업의 내용] 전문: {content}")
+                    break
 
-        for n in results["news"][:10]:
-            texts.append(f"최근 뉴스: {n.get('title')} (요약: {n.get('summary')})")
-            
-        if texts:
-            ai_results = []
-            for i in range(0, len(texts), config.AI_BATCH_SIZE):
-                batch = texts[i:i+config.AI_BATCH_SIZE]
-                ai_batch = summarize_texts_batch(batch, context=stock_name)
-                ai_results.extend(ai_batch)
-            results["ai_summary"] = ai_results
+            for n in results["news"][:10]:
+                texts.append(f"최근 뉴스: {n.get('title')} (요약: {n.get('summary')})")
+                
+            if texts:
+                ai_results = []
+                for i in range(0, len(texts), config.AI_BATCH_SIZE):
+                    batch = texts[i:i+config.AI_BATCH_SIZE]
+                    ai_batch = summarize_texts_batch(batch, context=stock_name)
+                    ai_results.extend(ai_batch)
+                results["ai_summary"] = ai_results
             
         save_all(results)
         

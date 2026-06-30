@@ -102,9 +102,9 @@ class DataLoader:
 
     def get_market_df(self) -> pd.DataFrame:
         if self._market_df is not None: return self._market_df
-        try:
-            frames = []
-            for market in ["KOSPI", "KOSDAQ"]:
+        frames = []
+        for market in ["KOSPI", "KOSDAQ"]:
+            try:
                 raw = fdr.StockListing(market)
                 if raw is not None and not raw.empty:
                     raw = raw.rename(columns={"Code": "code", "Name": "name", "Marcap": "mktcap"})
@@ -112,10 +112,44 @@ class DataLoader:
                     raw["code"] = raw["code"].astype(str).str.zfill(6)
                     raw["mktcap_억"] = pd.to_numeric(raw["mktcap"], errors="coerce").fillna(0) / 1e8
                     frames.append(raw[["code", "name", "mktcap_억", "market"]])
-            self._market_df = pd.concat(frames, ignore_index=True)
-            return self._market_df
-        except:
+            except Exception as e:
+                logger.warning(f"{market} FDR 로드 실패: {e}")
+        
+        if not frames:
+            cache_file = Path("market_listing_cache.csv")
+            if cache_file.exists():
+                logger.info(f"FDR 로드 실패. 로컬 캐시 사용: {cache_file}")
+                try:
+                    cache_df = pd.read_csv(cache_file, dtype={"Code": str, "code": str})
+                    rename_dict = {}
+                    for col in ["Code", "code"]:
+                        if col in cache_df.columns: rename_dict[col] = "code"
+                    for col in ["Name", "name"]:
+                        if col in cache_df.columns: rename_dict[col] = "name"
+                    for col in ["Market", "market"]:
+                        if col in cache_df.columns: rename_dict[col] = "market"
+                    for col in ["Marcap", "mktcap", "market_cap"]:
+                        if col in cache_df.columns: rename_dict[col] = "mktcap"
+                    
+                    cache_df = cache_df.rename(columns=rename_dict)
+                    cache_df["code"] = cache_df["code"].astype(str).str.zfill(6)
+                    mktcap_val = cache_df.get("mktcap") if "mktcap" in cache_df.columns else cache_df.get("market_cap", 0)
+                    cache_df["mktcap_억"] = pd.to_numeric(mktcap_val, errors="coerce").fillna(0) / 1e8
+                    
+                    req_cols = ["code", "name", "mktcap_억", "market"]
+                    for col in req_cols:
+                        if col not in cache_df.columns:
+                            cache_df[col] = np.nan
+                            
+                    frames = [cache_df[req_cols]]
+                except Exception as cache_exc:
+                    logger.error(f"로컬 캐시 로드 에러: {cache_exc}")
+                    
+        if not frames:
             raise RuntimeError("상장 목록 로드 실패")
+            
+        self._market_df = pd.concat(frames, ignore_index=True)
+        return self._market_df
 
     def get_price(self, code: str, years: int = 2) -> pd.DataFrame:
         if code in self._price_cache: return self._price_cache[code]
@@ -171,13 +205,20 @@ class DataLoader:
 
             raw_data = {}
             for y, rc in target_quarters:
+                fs = None
                 try:
                     fs = self.dart.finstate_all(corp_code, str(y), reprt_code=rc, fs_div='CFS')
-                    if fs is None or fs.empty:
+                except Exception:
+                    pass
+
+                if fs is None or fs.empty:
+                    try:
                         fs = self.dart.finstate_all(corp_code, str(y), reprt_code=rc, fs_div='OFS')
-                    if fs is not None and not fs.empty and 'account_nm' in fs.columns:
-                        raw_data[(y, rc)] = fs
-                except: continue
+                    except Exception:
+                        pass
+
+                if fs is not None and not fs.empty and 'account_nm' in fs.columns:
+                    raw_data[(y, rc)] = fs
 
             def _get_val(df, nms, col="thstrm_amount"):
                 if df is None: return None

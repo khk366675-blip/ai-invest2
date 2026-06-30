@@ -80,9 +80,9 @@ class DataLoader:
 
     def get_market_df(self) -> pd.DataFrame:
         if self._market_df is not None: return self._market_df
-        try:
-            frames = []
-            for market in ["KOSPI", "KOSDAQ"]:
+        frames = []
+        for market in ["KOSPI", "KOSDAQ"]:
+            try:
                 raw = fdr.StockListing(market)
                 if raw is not None and not raw.empty:
                     raw = raw.rename(columns={"Code": "code", "Name": "name", "Marcap": "mktcap"})
@@ -90,9 +90,44 @@ class DataLoader:
                     raw["code"] = raw["code"].astype(str).str.zfill(6)
                     raw["mktcap_억"] = pd.to_numeric(raw["mktcap"], errors="coerce").fillna(0) / 1e8
                     frames.append(raw[["code", "name", "mktcap_억", "market"]])
-            self._market_df = pd.concat(frames, ignore_index=True)
-            return self._market_df
-        except: raise RuntimeError("목록 로드 실패")
+            except Exception as e:
+                logger.warning(f"{market} FDR 로드 실패: {e}")
+        
+        if not frames:
+            cache_file = Path("market_listing_cache.csv")
+            if cache_file.exists():
+                logger.info(f"FDR 로드 실패. 로컬 캐시 사용: {cache_file}")
+                try:
+                    cache_df = pd.read_csv(cache_file, dtype={"Code": str, "code": str})
+                    rename_dict = {}
+                    for col in ["Code", "code"]:
+                        if col in cache_df.columns: rename_dict[col] = "code"
+                    for col in ["Name", "name"]:
+                        if col in cache_df.columns: rename_dict[col] = "name"
+                    for col in ["Market", "market"]:
+                        if col in cache_df.columns: rename_dict[col] = "market"
+                    for col in ["Marcap", "mktcap", "market_cap"]:
+                        if col in cache_df.columns: rename_dict[col] = "mktcap"
+                    
+                    cache_df = cache_df.rename(columns=rename_dict)
+                    cache_df["code"] = cache_df["code"].astype(str).str.zfill(6)
+                    mktcap_val = cache_df.get("mktcap") if "mktcap" in cache_df.columns else cache_df.get("market_cap", 0)
+                    cache_df["mktcap_억"] = pd.to_numeric(mktcap_val, errors="coerce").fillna(0) / 1e8
+                    
+                    req_cols = ["code", "name", "mktcap_억", "market"]
+                    for col in req_cols:
+                        if col not in cache_df.columns:
+                            cache_df[col] = np.nan
+                            
+                    frames = [cache_df[req_cols]]
+                except Exception as cache_exc:
+                    logger.error(f"로컬 캐시 로드 에러: {cache_exc}")
+                    
+        if not frames:
+            raise RuntimeError("목록 로드 실패")
+            
+        self._market_df = pd.concat(frames, ignore_index=True)
+        return self._market_df
 
     def get_market_fundamentals_fast(self) -> pd.DataFrame:
         """네이버 금융을 사용하여 PER, ROE 선행 필터링"""
@@ -166,13 +201,20 @@ class DataLoader:
 
             raw_data = {}
             for y, rc in target_quarters:
+                fs = None
                 try:
                     fs = self.dart.finstate_all(corp_code, str(y), reprt_code=rc, fs_div='CFS')
-                    if fs is None or fs.empty:
+                except Exception:
+                    pass
+
+                if fs is None or fs.empty:
+                    try:
                         fs = self.dart.finstate_all(corp_code, str(y), reprt_code=rc, fs_div='OFS')
-                    if fs is not None and not fs.empty and 'account_nm' in fs.columns:
-                        raw_data[(y, rc)] = fs
-                except: continue
+                    except Exception:
+                        pass
+
+                if fs is not None and not fs.empty and 'account_nm' in fs.columns:
+                    raw_data[(y, rc)] = fs
 
             def _get_val(df, nms, col="thstrm_amount"):
                 if df is None: return None
@@ -240,14 +282,67 @@ class DataLoader:
         self._fundamental_cache[code] = result
         return result
 
-    def get_ownership(self, code: str) -> float:
-        if code in self._ownership_cache: return self._ownership_cache[code].get("foreign_ratio", 0)
+    def get_ownership(self, code: str) -> dict:
+        """RADAR-QUALITY-002: 외국인 지분율 조회.
+
+        반환 형식 (dict):
+          {
+            "foreign_ratio": float | None,   # 0~1 비율, missing이면 None
+            "status": "ok" | "empty" | "error" | "parse_error",
+            "reason": str                    # missing 사유 (status != ok일 때만 의미 있음)
+          }
+
+        - "ok": pykrx에서 정상 응답을 받고 숫자 파싱 성공. ratio가 진짜 0이면 status='ok', foreign_ratio=0.0
+        - "empty": pykrx가 빈 DataFrame을 반환 (휴장일·신규 상장·KRX 비공개 등)
+        - "parse_error": 응답은 받았으나 숫자 변환 실패
+        - "error": 네트워크/API 예외
+
+        ⚠ missing(empty/parse_error/error)은 절대 0으로 압축하지 않는다.
+           이 함수는 데이터 신뢰성 가드(RADAR-QUALITY-002)에 따라 missing과 실제 0을 구분한다.
+        """
+        if code in self._ownership_cache:
+            return self._ownership_cache[code]
+
         try:
-            df = pykrx_stock.get_exhaustion_rates_of_foreign_investment(self.base_date_str, self.base_date_str, code)
-            ratio = df["지분율"].iloc[-1] / 100.0 if not df.empty else 0
-            self._ownership_cache[code] = {"foreign_ratio": ratio}
-            return ratio
-        except: return 0
+            df = pykrx_stock.get_exhaustion_rates_of_foreign_investment(
+                self.base_date_str, self.base_date_str, code
+            )
+        except Exception as e:
+            result = {
+                "foreign_ratio": None,
+                "status": "error",
+                "reason": f"pykrx_exception: {type(e).__name__}",
+            }
+            self._ownership_cache[code] = result
+            logger.debug(f"get_ownership({code}) pykrx exception: {e}")
+            return result
+
+        if df is None or df.empty:
+            result = {
+                "foreign_ratio": None,
+                "status": "empty",
+                "reason": "pykrx_empty_response",
+            }
+            self._ownership_cache[code] = result
+            logger.debug(f"get_ownership({code}) empty response")
+            return result
+
+        try:
+            raw = df["지분율"].iloc[-1]
+            ratio = float(raw) / 100.0
+        except (KeyError, ValueError, TypeError) as e:
+            result = {
+                "foreign_ratio": None,
+                "status": "parse_error",
+                "reason": f"parse_failure: {type(e).__name__}",
+            }
+            self._ownership_cache[code] = result
+            logger.debug(f"get_ownership({code}) parse error: {e}")
+            return result
+
+        result = {"foreign_ratio": ratio, "status": "ok", "reason": ""}
+        self._ownership_cache[code] = result
+        return result
 
 class Engine1B:
     def __init__(self, loader: DataLoader): self.loader = loader
@@ -308,8 +403,12 @@ class Engine1B:
                 if qs and qs[0].get("rev", 0):
                     opm = qs[0].get("op", 0) / qs[0].get("rev", 1)
                     
-                foreign = self.loader.get_ownership(code)
-                
+                # RADAR-QUALITY-002: 외국인 지분율 missing과 실제 0 구분
+                own = self.loader.get_ownership(code)
+                foreign_ratio = own.get("foreign_ratio")  # None if missing
+                foreign_status = own.get("status", "ok")
+                foreign_reason = own.get("reason", "")
+
                 return {
                     "code": code,
                     "per": per,
@@ -317,7 +416,9 @@ class Engine1B:
                     "roe": roe,
                     "opm": opm,
                     "debt": debt_ratio,
-                    "foreign": foreign,
+                    "foreign": foreign_ratio,            # float | None — Z-score에서 fillna(0) neutral 처리
+                    "foreign_status": foreign_status,
+                    "foreign_reason": foreign_reason,
                     "ocf_margin": ttm_ocf / ttm_op if ttm_op > 0 else 0
                 }
             except: return None
@@ -331,58 +432,142 @@ class Engine1B:
                 
         if not valid_data:
             logger.warning("  추출된 데이터가 없어 1B 엔진을 종료합니다.")
+            self.last_scoreboard = pd.DataFrame()
             return passed
-            
+
         # 데이터프레임 변환
         df = pd.DataFrame(valid_data).set_index("code")
-        
+
+        # RADAR-QUALITY-002: foreign missing(=None) 종목 수 집계 + 로깅
+        missing_foreign_codes = df.index[df["foreign"].isna()].tolist()
+        if missing_foreign_codes:
+            logger.info(
+                f"  [STEP3] foreign_ownership_missing: {len(missing_foreign_codes)} / {len(df)} 종목 "
+                f"(Z-score는 neutral 처리; 후보 유지)"
+            )
+
+        # 숫자 컬럼만 Z-score 정규화 대상으로 분리 (foreign_status/foreign_reason 같은 문자열 제외)
+        _Z_COLUMNS = ["per", "pbr", "debt", "foreign", "roe", "opm", "ocf_margin"]
+        numeric_df = df[_Z_COLUMNS].astype(float)
+
         # 극단치(Outlier) 클리핑 (5% ~ 95% 백분위수로 캡 씌우기)
-        clipped_df = df.clip(lower=df.quantile(0.05), upper=df.quantile(0.95), axis=1)
-        
-        # Z-Score 정규화 (표준화)
+        clipped_df = numeric_df.clip(lower=numeric_df.quantile(0.05), upper=numeric_df.quantile(0.95), axis=1)
+
+        # Z-Score 정규화 (표준화). NaN은 skipna로 mean/std에서 제외됨.
         z_df = (clipped_df - clipped_df.mean()) / clipped_df.std()
-        
+
+        # RADAR-QUALITY-002: foreign이 missing(NaN)인 종목은 z=0(neutral)로 처리.
+        # 이렇게 하면 (1) total_score가 NaN으로 전파되어 nlargest에서 silent 탈락하지 않고,
+        # (2) foreign 부재가 점수 우대/감점으로 작용하지 않는다.
+        z_df["foreign"] = z_df["foreign"].fillna(0.0)
+
         # Z-Score 종합 점수 산출 (가중치 적용 없이 합산)
         # 낮을수록 좋은 지표: PER, PBR, Debt, Foreign => 마이너스(-)
         # 높을수록 좋은 지표: ROE, OPM, OCF_Margin => 플러스(+)
-        df["total_score"] = (-z_df["per"] - z_df["pbr"] - z_df["debt"] - z_df["foreign"] 
+        df["total_score"] = (-z_df["per"] - z_df["pbr"] - z_df["debt"] - z_df["foreign"]
                              + z_df["roe"] + z_df["opm"] + z_df["ocf_margin"])
-        
+
+        # 안전 검증: 다른 컬럼 NaN로 인한 total_score NaN 잔존 여부 로깅
+        nan_score_codes = df.index[df["total_score"].isna()].tolist()
+        if nan_score_codes:
+            logger.warning(
+                f"  [STEP3] total_score NaN 종목 {len(nan_score_codes)}개 — nlargest에서 자동 제외됨: "
+                f"{nan_score_codes[:5]}"
+            )
+
         # 상위 N개 추출
         top_codes = df.nlargest(ENGINE_1B_TOP_N, "total_score").index.tolist()
         passed.update(top_codes)
 
+        # RADAR-QUALITY-002: scoreboard를 AntiGravityRadar.run()에서 사용할 수 있도록 보존
+        self.last_scoreboard = df
 
         logger.info(f"  [STEP3] Z-Score 랭킹 계산 완료. 상위 {ENGINE_1B_TOP_N}개 종목 선별됨.")
-        
+
         logger.info(f"━━━ [엔진 1B] 통과: {len(passed)}개 ━━━\n")
         return passed
 
 class AntiGravityRadar:
+    # RADAR-QUALITY-002: 데이터 가드용 확장 컬럼. 기존 5개 컬럼은 그대로 유지.
+    _OUTPUT_COLUMNS = [
+        "종목코드", "종목명", "통과엔진_목록", "현재가", "발견일자",
+        "score", "foreign_ownership", "foreign_ownership_status",
+        "foreign_ownership_missing", "warnings", "source_status",
+    ]
+
     def __init__(self, dart_api_key: str, output_dir: str | None = None):
         self.loader = DataLoader(dart_api_key, date.today())
         self.output_dir = Path(output_dir) if output_dir else Path.cwd()
+
     def run(self):
         engine = Engine1B(self.loader)
         passed = engine.scan()
+        # scoreboard에서 per-code score/foreign 정보 회수
+        scoreboard = getattr(engine, "last_scoreboard", pd.DataFrame())
         # 결과가 없더라도 오늘 날짜 파일을 생성하여 사용자 확인 유도
-        df = self.loader.get_market_df()
-        results = df[df["code"].isin(passed)].copy()
+        market_df = self.loader.get_market_df()
+        results = market_df[market_df["code"].isin(passed)].copy()
         date_str = datetime.now().strftime('%Y-%m-%d')
         path = self.output_dir / "오늘의후보_B.csv"
-        
+
         if not results.empty:
-            new_rows = [{"종목코드": row["code"], "종목명": row["name"], "통과엔진_목록": "1B", "현재가": 0, "발견일자": date_str} for _, row in results.iterrows()]
-            new_df = pd.DataFrame(new_rows)
+            new_rows = []
+            for _, row in results.iterrows():
+                code = row["code"]
+                # scoreboard에서 해당 종목의 score / foreign 정보 회수 (없으면 안전한 default)
+                if not scoreboard.empty and code in scoreboard.index:
+                    sb = scoreboard.loc[code]
+                    score_val = sb.get("total_score")
+                    foreign_val = sb.get("foreign")  # float or NaN
+                    foreign_status = sb.get("foreign_status") or "unknown"
+                    foreign_reason = sb.get("foreign_reason") or ""
+                else:
+                    score_val = None
+                    foreign_val = None
+                    foreign_status = "unknown"
+                    foreign_reason = "not_in_scoreboard"
+
+                is_missing = (foreign_status != "ok") or (foreign_val is None) or pd.isna(foreign_val)
+
+                warnings_list: list[str] = []
+                if is_missing:
+                    warnings_list.append(
+                        f"foreign_ownership_missing:{foreign_status}"
+                        + (f"({foreign_reason})" if foreign_reason else "")
+                    )
+
+                new_rows.append({
+                    "종목코드": code,
+                    "종목명": row["name"],
+                    "통과엔진_목록": "1B",
+                    "현재가": 0,
+                    "발견일자": date_str,
+                    "score": f"{float(score_val):.4f}" if score_val is not None and not pd.isna(score_val) else "",
+                    "foreign_ownership": (
+                        f"{float(foreign_val):.4f}"
+                        if foreign_val is not None and not pd.isna(foreign_val)
+                        else ""
+                    ),
+                    "foreign_ownership_status": foreign_status,
+                    "foreign_ownership_missing": "true" if is_missing else "false",
+                    "warnings": ";".join(warnings_list),
+                    "source_status": (
+                        "ok" if not is_missing else f"foreign_ownership:{foreign_status}"
+                    ),
+                })
+            new_df = pd.DataFrame(new_rows, columns=self._OUTPUT_COLUMNS)
         else:
-            new_df = pd.DataFrame(columns=["종목코드", "종목명", "통과엔진_목록", "현재가", "발견일자"])
-            
-        if not new_df.empty:
-            new_df.to_csv(path, index=False, encoding="utf-8-sig")
-        else:
-            pd.DataFrame(columns=["종목코드", "종목명", "통과엔진_목록", "현재가", "발견일자"]).to_csv(path, index=False, encoding="utf-8-sig")
-            
+            new_df = pd.DataFrame(columns=self._OUTPUT_COLUMNS)
+
+        new_df.to_csv(path, index=False, encoding="utf-8-sig")
+
         logger.info(f"✅ 결과 저장 완료 (현재 통과 {len(new_df)}개): {path}")
+        if not new_df.empty:
+            n_missing = sum(1 for v in new_df["foreign_ownership_missing"] if v == "true")
+            if n_missing:
+                logger.warning(
+                    f"  [output] 통과 후보 {len(new_df)}개 중 {n_missing}개에 foreign_ownership_missing warning 포함"
+                )
 
 if __name__ == "__main__":
     if DART_API_KEY: AntiGravityRadar(DART_API_KEY, OUTPUT_DIR).run()

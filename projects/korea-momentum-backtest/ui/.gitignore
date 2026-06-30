@@ -1,0 +1,5 @@
+node_modules/
+.next/
+out/
+.next-dev.log
+npm-debug.log*

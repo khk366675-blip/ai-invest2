@@ -36,10 +36,38 @@ export interface Portfolio {
 export interface Candidate {
   종목명: string
   종목코드?: string
+  code?: string
+  name?: string
   [key: string]: unknown
 }
 
 export interface Factsheet {
   name: string
   updated_at: string
+}
+
+export interface DebateV2Decision {
+  code?: string
+  ticker?: string
+  name: string
+  date: string
+  decision: {
+    include: boolean
+    weight_pct: number
+    conviction: string
+    rationale: string
+    risks?: string[]
+    watchlist?: string[]
+  }
+  metadata?: {
+    is_v2?: boolean
+    agents?: Record<string, any>
+  }
+  [key: string]: any
+}
+
+export type LegacyDecision = Decision
+
+export function isDebateV2Decision(d: any): d is DebateV2Decision {
+  return !!(d && d.metadata && (d.metadata.is_v2 || d.metadata.agents))
 }
